@@ -76,6 +76,19 @@ class UserSeeder extends Seeder
             );
             $taufiq->roles()->sync($superAdminRole->id);
             $this->command->info("User 'Muhammad Taufiq Almubarak' dibuat dan diberi peran 'super admin'.");
+
+            $mauna = User::firstOrCreate(
+                ['email' => 'mauna@unj.ac.id'],
+                [
+                    'name' => 'Mauna',
+                    'password' => Hash::make('password'),
+                    'unit_id' => $spiUnit ? $spiUnit->nama_unit : null,
+                    'unit' => $spiUnit ? $spiUnit->nama_unit : null,
+                    'kode_unit' => $spiUnit ? $spiUnit->kode_unit : null,
+                ]
+            );
+            $mauna->roles()->sync($superAdminRole->id);
+            $this->command->info("User 'Mauna' dibuat dan diberi peran 'super admin'.");
         }
 
         // --- 2. Membuat User untuk Role 'Admin' ---

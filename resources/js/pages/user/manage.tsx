@@ -34,7 +34,7 @@ export default function Manage({ users }: PageProps<{ users: User[] }>) {
         });
     }
 
-    const adminUsers = users.filter((user: { roles: string | string[]; }) => user.roles?.includes('admin'));
+    const adminUsers = users.filter((user: { roles: string | string[]; }) => user.roles?.includes('admin') || user.roles?.includes('super-admin'));
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
