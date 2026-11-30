@@ -161,6 +161,8 @@ export interface IdentifyRisk {
     // Status flags untuk UI
     can_be_submitted?: boolean;
     can_be_edited?: boolean;
+    can_edit?: boolean; // boleh diedit oleh user & role aktif saat ini
+    can_edit_code?: boolean; // false untuk admin: kode risiko dikunci
     is_draft?: boolean;
 
     // Relationships

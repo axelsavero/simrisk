@@ -2,8 +2,8 @@
 
 import AppLayout from '@/layouts/app-layout';
 import { BreadcrumbItem, IdentifyRisk } from '@/types';
-import { Head, Link, useForm } from '@inertiajs/react';
-import { FileClock, Hourglass, Lightbulb, Paperclip, Save, SquarePen, Trash2, Wallet, X } from 'lucide-react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { AlertTriangle, FileClock, Hourglass, Lightbulb, Lock, Paperclip, Save, SquarePen, Trash2, Wallet, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { identifyRiskFormSchema } from '@/lib/validations/identify-risk';
 
@@ -93,6 +93,41 @@ export default function Form({ identifyRisk = null }: FormProps) {
         bukti_risiko_nama: '',
         bukti_risiko_file: null,
     });
+
+    const { flash } = usePage<{ flash?: { success?: string | null; error?: string | null } }>().props;
+
+    // Admin tidak boleh mengubah kode risiko (dikunci juga di server).
+    const isCodeLocked = !!identifyRisk && identifyRisk.can_edit_code === false;
+
+    // Peringatan langsung jika kode risiko sudah dipakai risiko lain.
+    const [codeTaken, setCodeTaken] = useState(false);
+    useEffect(() => {
+        const code = data.id_identify.trim();
+        if (isCodeLocked || !code || code === identifyRisk?.id_identify) {
+            setCodeTaken(false);
+            return;
+        }
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => {
+            const params = new URLSearchParams({ code });
+            if (identifyRisk?.id) params.set('ignore', String(identifyRisk.id));
+            fetch(`${route('identify-risk.check-code')}?${params}`, {
+                headers: { Accept: 'application/json' },
+                signal: controller.signal,
+            })
+                .then((res) => (res.ok ? res.json() : { available: true }))
+                .then((json) => setCodeTaken(json.available === false))
+                .catch(() => {
+                    // Abaikan (request dibatalkan / jaringan); validasi server tetap berlaku.
+                });
+        }, 400);
+
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [data.id_identify, isCodeLocked, identifyRisk?.id, identifyRisk?.id_identify]);
 
     // Autosave draft ke localStorage setiap kali data berubah, kecuali saat menunggu keputusan pengguna atas draft yang ditemukan.
     useEffect(() => {
@@ -294,6 +329,20 @@ export default function Form({ identifyRisk = null }: FormProps) {
                     </div>
                 )}
 
+                {/* Pesan dari server, mis. gagal menyimpan atau tidak punya akses edit */}
+                {flash?.error && (
+                    <div className="mb-6 flex items-start gap-3 rounded-lg border-l-4 border-red-400 bg-red-50 p-4 text-sm text-red-700">
+                        <AlertTriangle size={20} className="flex-shrink-0 text-red-600" />
+                        <p>{flash.error}</p>
+                    </div>
+                )}
+                {Object.keys(errors).length > 0 && (
+                    <div className="mb-6 flex items-start gap-3 rounded-lg border-l-4 border-red-400 bg-red-50 p-4 text-sm text-red-700">
+                        <AlertTriangle size={20} className="flex-shrink-0 text-red-600" />
+                        <p>Data belum tersimpan. Periksa kembali isian yang ditandai merah di bawah.</p>
+                    </div>
+                )}
+
                 {/* Banner draft otomatis: muncul jika ada isian form yang belum sempat disimpan */}
                 {pendingDraft && (
                     <div className="mb-6 flex items-center justify-between gap-4 rounded-lg border-l-4 border-blue-400 bg-blue-50 p-4">
@@ -340,10 +389,23 @@ export default function Form({ identifyRisk = null }: FormProps) {
                             type="text"
                             value={data.id_identify}
                             onChange={(e) => setData('id_identify', e.target.value)}
-                            className="w-full rounded-md border border-gray-300 p-2 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                            readOnly={isCodeLocked}
+                            className={`w-full rounded-md border p-2 focus:ring-2 focus:ring-blue-500 focus:outline-none ${
+                                codeTaken || errors.id_identify ? 'border-red-500' : 'border-gray-300'
+                            } ${isCodeLocked ? 'cursor-not-allowed bg-gray-100 text-gray-600' : ''}`}
                             placeholder="Masukkan kode risiko"
                             required
                         />
+                        {isCodeLocked && (
+                            <div className="mt-1 flex items-center gap-1 text-sm text-gray-500">
+                                <Lock size={14} /> Kode risiko tidak dapat diubah oleh admin.
+                            </div>
+                        )}
+                        {codeTaken && !errors.id_identify && (
+                            <div className="mt-1 flex items-center gap-1 text-sm text-amber-600">
+                                <AlertTriangle size={14} /> Kode risiko "{data.id_identify.trim()}" sudah digunakan. Kode risiko tidak boleh sama.
+                            </div>
+                        )}
                         {errors.id_identify && <div className="mt-1 text-sm text-red-500">{errors.id_identify}</div>}
                     </div>
 

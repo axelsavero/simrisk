@@ -34,12 +34,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/api/risk/{id}/detail', [DashboardController::class, 'getRiskDetail'])->name('risk.detail');
     Route::post('/dashboard/export', [DashboardController::class, 'exportDashboard'])->name('dashboard.export');
 
+    // Harus didaftarkan sebelum Route::resource agar tidak tertangkap route show ({identify_risk}).
+    Route::get('identify-risk/check-code', [IdentifyRiskController::class, 'checkCode'])->name('identify-risk.check-code');
+
     Route::resource('identify-risk', IdentifyRiskController::class);
 
     Route::prefix('identify-risk')->name('identify-risk.')->group(function () {
         Route::post('{identifyRisk}/submit', [IdentifyRiskController::class, 'submit'])->name('submit');
         Route::post('{identifyRisk}/approve', [IdentifyRiskController::class, 'approve'])->name('approve');
         Route::post('{identifyRisk}/reject', [IdentifyRiskController::class, 'reject'])->name('reject');
+        Route::post('{identifyRisk}/reopen', [IdentifyRiskController::class, 'reopen'])->name('reopen');
         Route::get('{identifyRisk}/download-bukti', [IdentifyRiskController::class, 'downloadBukti'])->name('download-bukti');
     })->name('identify-risk');
 

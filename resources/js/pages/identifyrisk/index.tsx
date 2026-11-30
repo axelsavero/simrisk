@@ -14,6 +14,7 @@ import {
     Eye,
     Hourglass,
     Pencil,
+    RotateCcw,
     Search,
     ShieldAlert,
     SquarePen,
@@ -207,10 +208,24 @@ export default function Index() {
                 router.post(route('identify-risk.reject', item.id), { rejection_reason: result.value }, { preserveScroll: true }),
         );
 
-    const canShowEdit = (item: IdentifyRisk) =>
-        isSuperAdmin
-            ? item.validation_status === 'draft' || item.validation_status === 'rejected'
-            : item.validation_status === 'draft' || item.validation_status === 'rejected';
+    const reopenItem = (item: IdentifyRisk) =>
+        Swal.fire({
+            title: 'Kembalikan ke Validasi?',
+            html: `Risiko <strong>"${item.id_identify}"</strong> yang berstatus <strong>${
+                item.validation_status === 'approved' ? 'Disetujui' : 'Butuh Perbaikan'
+            }</strong> akan dikembalikan ke status <strong>Menunggu Validasi</strong> sehingga dapat divalidasi ulang.${
+                item.validation_status === 'approved' ? '<br/><br/><small>Draft mitigasi yang dibuat otomatis akan dinonaktifkan sementara.</small>' : ''
+            }`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#d97706',
+            cancelButtonColor: '#aaa',
+            confirmButtonText: 'Kembalikan',
+            cancelButtonText: 'Batal',
+        }).then((result) => result.isConfirmed && router.post(route('identify-risk.reopen', item.id), {}, { preserveScroll: true }));
+
+    // Izin edit dihitung di server (status, kepemilikan, unit, dan role aktif).
+    const canShowEdit = (item: IdentifyRisk) => !!item.can_edit;
     const canShowSubmit = (item: IdentifyRisk) => item.validation_status === 'draft' || item.validation_status === 'rejected';
     
     const getRiskLevelInfo = (probability: number, impact: number) => {
@@ -358,6 +373,15 @@ export default function Index() {
                         >
                             <Eye size={18} />
                         </Link>
+                        {isAdmin && permissions?.canEdit && canShowEdit(item) && (
+                            <Link
+                                href={route('identify-risk.edit', item.id)}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600 hover:bg-amber-600 hover:text-white transition"
+                                title="Edit"
+                            >
+                                <Pencil size={18} />
+                            </Link>
+                        )}
                         {!isAdmin && (
                             <>
                                 {isOwnerRisk && permissions?.canSubmit && canShowSubmit(item) && (
@@ -409,6 +433,28 @@ export default function Index() {
                                                     <X size={18} />
                                                 </button>
                                             )}
+                                        </>
+                                    )}
+                                {isSuperAdmin &&
+                                    showValidationActions &&
+                                    (item.validation_status === 'approved' || item.validation_status === 'rejected') && (
+                                        <>
+                                            {permissions?.canReject && item.validation_status === 'approved' && (
+                                                <button
+                                                    onClick={() => rejectItem(item)}
+                                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white transition"
+                                                    title="Revisi (tambahkan catatan revisi)"
+                                                >
+                                                    <X size={18} />
+                                                </button>
+                                            )}
+                                            <button
+                                                onClick={() => reopenItem(item)}
+                                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-orange-50 text-orange-600 hover:bg-orange-600 hover:text-white transition"
+                                                title="Kembalikan ke Validasi"
+                                            >
+                                                <RotateCcw size={18} />
+                                            </button>
                                         </>
                                     )}
                             </>
@@ -620,6 +666,15 @@ export default function Index() {
                                         <Eye size={15} />
                                         <span>Detail</span>
                                     </Link>
+                                    {isAdmin && permissions?.canEdit && canShowEdit(item) && (
+                                        <Link
+                                            href={route('identify-risk.edit', item.id)}
+                                            className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-600 hover:text-white transition"
+                                        >
+                                            <Pencil size={15} />
+                                            <span>Edit</span>
+                                        </Link>
+                                    )}
                                     {!isAdmin && (
                                         <>
                                             {isOwnerRisk && permissions?.canSubmit && canShowSubmit(item) && (
@@ -671,6 +726,28 @@ export default function Index() {
                                                                 <span>Revisi</span>
                                                             </button>
                                                         )}
+                                                    </>
+                                                )}
+                                            {isSuperAdmin &&
+                                                showValidationActions &&
+                                                (item.validation_status === 'approved' || item.validation_status === 'rejected') && (
+                                                    <>
+                                                        {permissions?.canReject && item.validation_status === 'approved' && (
+                                                            <button
+                                                                onClick={() => rejectItem(item)}
+                                                                className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-600 hover:text-white transition"
+                                                            >
+                                                                <X size={15} />
+                                                                <span>Revisi</span>
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            onClick={() => reopenItem(item)}
+                                                            className="inline-flex items-center gap-1 rounded-lg bg-orange-50 px-2.5 py-1.5 text-xs font-medium text-orange-700 hover:bg-orange-600 hover:text-white transition"
+                                                        >
+                                                            <RotateCcw size={15} />
+                                                            <span>Kembalikan</span>
+                                                        </button>
                                                     </>
                                                 )}
                                         </>
