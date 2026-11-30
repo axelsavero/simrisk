@@ -428,6 +428,14 @@ class IdentifyRiskController extends Controller
                 'bukti_risiko_file', 'bukti_risiko_nama'
             ])->toArray();
 
+            // Revisi risiko yang ditolak: setelah diperbarui, status kembali ke draft.
+            // Owner kemudian mengirim ulang secara manual lewat tombol "Kirim"
+            // (submit() yang akan membersihkan alasan penolakan).
+            $wasRejected = $identifyRisk->isRejected();
+            if ($wasRejected) {
+                $identifyRiskData['validation_status'] = IdentifyRisk::STATUS_DRAFT;
+            }
+
             // Update main record
             $identifyRisk->update($identifyRiskData);
 
@@ -485,7 +493,9 @@ class IdentifyRiskController extends Controller
 
             DB::commit();
             return Redirect::route('identify-risk.index')
-                ->with('success', 'Identifikasi Risiko berhasil diperbarui.');
+                ->with('success', $wasRejected
+                    ? 'Revisi berhasil disimpan sebagai draft. Klik "Kirim" untuk mengirim ulang ke validator.'
+                    : 'Identifikasi Risiko berhasil diperbarui.');
         } catch (\Exception $e) {
             DB::rollBack();
             return Redirect::back()
