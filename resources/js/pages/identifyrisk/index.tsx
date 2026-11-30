@@ -215,14 +215,24 @@ export default function Index() {
                 item.validation_status === 'approved' ? 'Disetujui' : 'Butuh Perbaikan'
             }</strong> akan dikembalikan ke status <strong>Menunggu Validasi</strong> sehingga dapat divalidasi ulang.${
                 item.validation_status === 'approved' ? '<br/><br/><small>Draft mitigasi yang dibuat otomatis akan dinonaktifkan sementara.</small>' : ''
-            }`,
+            }
+            <div class="mt-4 text-left">
+                <label for="swal-reopen-notes" class="mb-1 block text-sm font-semibold">Catatan (opsional, dapat dibaca pengguna terkait)</label>
+                <textarea id="swal-reopen-notes" class="swal2-textarea w-full min-w-0 max-w-[95%] min-h-[90px] resize-y" maxlength="1000" placeholder="Mis. salah klik, perlu validasi ulang, atau catatan revisi..."></textarea>
+            </div>`,
             icon: 'warning',
+            focusConfirm: false,
             showCancelButton: true,
             confirmButtonColor: '#d97706',
             cancelButtonColor: '#aaa',
             confirmButtonText: 'Kembalikan',
             cancelButtonText: 'Batal',
-        }).then((result) => result.isConfirmed && router.post(route('identify-risk.reopen', item.id), {}, { preserveScroll: true }));
+            preConfirm: () => (document.getElementById('swal-reopen-notes') as HTMLTextAreaElement)?.value ?? '',
+        }).then(
+            (result) =>
+                result.isConfirmed &&
+                router.post(route('identify-risk.reopen', item.id), { notes: result.value || '' }, { preserveScroll: true }),
+        );
 
     // Izin edit dihitung di server (status, kepemilikan, unit, dan role aktif).
     const canShowEdit = (item: IdentifyRisk) => !!item.can_edit;

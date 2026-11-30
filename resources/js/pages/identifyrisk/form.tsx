@@ -3,7 +3,7 @@
 import AppLayout from '@/layouts/app-layout';
 import { BreadcrumbItem, IdentifyRisk } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { AlertTriangle, FileClock, Hourglass, Lightbulb, Lock, Paperclip, Save, SquarePen, Trash2, Wallet, X } from 'lucide-react';
+import { AlertTriangle, FileClock, Hourglass, Lightbulb, MessageSquareWarning, Paperclip, Save, SquarePen, Trash2, Wallet, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { identifyRiskFormSchema } from '@/lib/validations/identify-risk';
 
@@ -69,7 +69,7 @@ export default function Form({ identifyRisk = null }: FormProps) {
         }
     });
 
-    const { data, setData, post, put, processing, errors, setError, clearErrors, transform } = useForm<FormData>({
+    const { data, setData, post, processing, errors, setError, clearErrors, transform } = useForm<FormData>({
         // Existing fields
         id_identify: identifyRisk?.id_identify || '',
         is_active: identifyRisk?.is_active ?? true,
@@ -96,14 +96,11 @@ export default function Form({ identifyRisk = null }: FormProps) {
 
     const { flash } = usePage<{ flash?: { success?: string | null; error?: string | null } }>().props;
 
-    // Admin tidak boleh mengubah kode risiko (dikunci juga di server).
-    const isCodeLocked = !!identifyRisk && identifyRisk.can_edit_code === false;
-
     // Peringatan langsung jika kode risiko sudah dipakai risiko lain.
     const [codeTaken, setCodeTaken] = useState(false);
     useEffect(() => {
         const code = data.id_identify.trim();
-        if (isCodeLocked || !code || code === identifyRisk?.id_identify) {
+        if (!code || code === identifyRisk?.id_identify) {
             setCodeTaken(false);
             return;
         }
@@ -127,7 +124,7 @@ export default function Form({ identifyRisk = null }: FormProps) {
             clearTimeout(timer);
             controller.abort();
         };
-    }, [data.id_identify, isCodeLocked, identifyRisk?.id, identifyRisk?.id_identify]);
+    }, [data.id_identify, identifyRisk?.id, identifyRisk?.id_identify]);
 
     // Autosave draft ke localStorage setiap kali data berubah, kecuali saat menunggu keputusan pengguna atas draft yang ditemukan.
     useEffect(() => {
@@ -245,13 +242,19 @@ export default function Form({ identifyRisk = null }: FormProps) {
             return;
         }
 
+        const isEdit = !!(identifyRisk && identifyRisk.id);
+
         transform(() => ({
             ...filteredData,
             biaya_penangan: filteredData.biaya_penangan ? parseFloat(filteredData.biaya_penangan) : null,
+            // PHP tidak mem-parsing body multipart/form-data pada request PUT, sehingga semua
+            // field terbaca kosong di server ("... field is required"). Karena itu update dikirim
+            // sebagai POST + _method=PUT (method spoofing Laravel).
+            ...(isEdit ? { _method: 'put' } : {}),
         }));
 
-        if (identifyRisk && identifyRisk.id) {
-            put(route('identify-risk.update', identifyRisk.id), {
+        if (isEdit) {
+            post(route('identify-risk.update', identifyRisk!.id), {
                 forceFormData: true,
                 onSuccess: clearDraft,
             });
@@ -329,6 +332,17 @@ export default function Form({ identifyRisk = null }: FormProps) {
                     </div>
                 )}
 
+                {/* Catatan revisi / pengembalian dari validator (SPI) */}
+                {identifyRisk?.rejection_reason && (
+                    <div className="mb-6 flex items-start gap-3 rounded-lg border-l-4 border-orange-400 bg-orange-50 p-4 text-sm text-orange-800">
+                        <MessageSquareWarning size={20} className="flex-shrink-0 text-orange-600" />
+                        <div>
+                            <p className="font-semibold">Catatan revisi dari validator:</p>
+                            <p className="mt-1 whitespace-pre-line">{identifyRisk.rejection_reason}</p>
+                        </div>
+                    </div>
+                )}
+
                 {/* Pesan dari server, mis. gagal menyimpan atau tidak punya akses edit */}
                 {flash?.error && (
                     <div className="mb-6 flex items-start gap-3 rounded-lg border-l-4 border-red-400 bg-red-50 p-4 text-sm text-red-700">
@@ -389,18 +403,12 @@ export default function Form({ identifyRisk = null }: FormProps) {
                             type="text"
                             value={data.id_identify}
                             onChange={(e) => setData('id_identify', e.target.value)}
-                            readOnly={isCodeLocked}
                             className={`w-full rounded-md border p-2 focus:ring-2 focus:ring-blue-500 focus:outline-none ${
                                 codeTaken || errors.id_identify ? 'border-red-500' : 'border-gray-300'
-                            } ${isCodeLocked ? 'cursor-not-allowed bg-gray-100 text-gray-600' : ''}`}
+                            }`}
                             placeholder="Masukkan kode risiko"
                             required
                         />
-                        {isCodeLocked && (
-                            <div className="mt-1 flex items-center gap-1 text-sm text-gray-500">
-                                <Lock size={14} /> Kode risiko tidak dapat diubah oleh admin.
-                            </div>
-                        )}
                         {codeTaken && !errors.id_identify && (
                             <div className="mt-1 flex items-center gap-1 text-sm text-amber-600">
                                 <AlertTriangle size={14} /> Kode risiko "{data.id_identify.trim()}" sudah digunakan. Kode risiko tidak boleh sama.

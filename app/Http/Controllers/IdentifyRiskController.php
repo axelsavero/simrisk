@@ -19,6 +19,44 @@ class IdentifyRiskController extends Controller
 {
     private const VALIDATION_MESSAGES = [
         'id_identify.unique' => 'Kode risiko sudah digunakan. Gunakan kode risiko lain (kode risiko tidak boleh sama).',
+        'required' => ':attribute wajib diisi.',
+        'string' => ':attribute harus berupa teks.',
+        'max' => ':attribute maksimal :max karakter.',
+        'min' => ':attribute minimal :min.',
+        'date' => ':attribute bukan tanggal yang valid.',
+        'after_or_equal' => ':attribute harus sama dengan atau setelah tanggal mulai.',
+        'numeric' => ':attribute harus berupa angka.',
+        'integer' => ':attribute harus berupa bilangan bulat.',
+        'boolean' => ':attribute tidak valid.',
+        'array' => ':attribute tidak valid.',
+        'file' => ':attribute harus berupa file.',
+        'mimes' => ':attribute harus berformat: :values.',
+        'bukti_risiko_file.max' => 'Ukuran file bukti maksimal 10 MB.',
+    ];
+
+    private const VALIDATION_ATTRIBUTES = [
+        'id_identify' => 'Kode Risiko',
+        'is_active' => 'Status aktif',
+        'risk_category' => 'Kategori Risiko',
+        'identification_date_start' => 'Tanggal Mulai Identifikasi',
+        'identification_date_end' => 'Tanggal Selesai Identifikasi',
+        'description' => 'Deskripsi Risiko',
+        'nama_risiko' => 'Nama Pemilik Risiko',
+        'jabatan_risiko' => 'Jabatan Pemilik Risiko',
+        'no_kontak' => 'No. Kontak',
+        'strategi' => 'Strategi',
+        'pengendalian_internal' => 'Pengendalian Internal',
+        'biaya_penangan' => 'Biaya Penanganan',
+        'probability' => 'Probabilitas',
+        'impact' => 'Dampak',
+        'penyebab' => 'Penyebab Risiko',
+        'penyebab.*.description' => 'Penyebab Risiko',
+        'dampak_kualitatif' => 'Dampak Kualitatif',
+        'dampak_kualitatif.*.description' => 'Dampak Kualitatif',
+        'penanganan_risiko' => 'Penanganan Risiko',
+        'penanganan_risiko.*.description' => 'Penanganan Risiko',
+        'bukti_risiko_file' => 'File Bukti',
+        'bukti_risiko_nama' => 'Nama Bukti',
     ];
 
     public function __construct()
@@ -189,7 +227,7 @@ class IdentifyRiskController extends Controller
             'tahun' => 'nullable|integer|min:2020|max:' . (date('Y') + 5),
             'probability_residual' => 'nullable|integer|min:1|max:5',
             'impact_residual' => 'nullable|integer|min:1|max:5',
-        ], self::VALIDATION_MESSAGES);
+        ], self::VALIDATION_MESSAGES, self::VALIDATION_ATTRIBUTES);
 
         // Calculate risk level
         $validated['level'] = (int)$validated['probability'] * (int)$validated['impact'];
@@ -370,8 +408,8 @@ class IdentifyRiskController extends Controller
                 'can_be_submitted' => $identifyRisk->canBeSubmitted(),
                 'can_be_edited' => $identifyRisk->canBeEdited(),
                 'is_draft' => $identifyRisk->isDraft(),
-                // Admin tidak boleh mengubah kode risiko
-                'can_edit_code' => !$this->isAdmin(Auth::user()),
+                // Catatan revisi/pengembalian dari validator, ditampilkan di form edit
+                'rejection_reason' => $identifyRisk->rejection_reason,
 
                 // Relationships data untuk form
                 'penyebab' => $identifyRisk->penyebab->map(fn($p) => [
@@ -391,12 +429,6 @@ class IdentifyRiskController extends Controller
     {
         if (!$this->canEditRisk($identifyRisk)) {
             return Redirect::back()->with('error', 'Anda tidak dapat mengedit risiko ini (status atau hak akses tidak sesuai).');
-        }
-
-        // Admin tidak boleh mengubah kode risiko: abaikan input dan pakai kode yang tersimpan.
-        $isAdmin = $this->isAdmin(Auth::user());
-        if ($isAdmin) {
-            $request->merge(['id_identify' => $identifyRisk->id_identify]);
         }
 
         // Validasi sengaja di luar try/catch: ValidationException harus diteruskan ke Laravel
@@ -430,7 +462,7 @@ class IdentifyRiskController extends Controller
             'tahun' => 'nullable|integer|min:2020|max:' . (date('Y') + 5),
             'probability_residual' => 'nullable|integer|min:1|max:5',
             'impact_residual' => 'nullable|integer|min:1|max:5',
-        ], self::VALIDATION_MESSAGES);
+        ], self::VALIDATION_MESSAGES, self::VALIDATION_ATTRIBUTES);
 
         DB::beginTransaction();
         try {
@@ -663,18 +695,21 @@ class IdentifyRiskController extends Controller
      * Super admin mengembalikan risiko yang sudah disetujui/direvisi ke status
      * "Menunggu Validasi" agar bisa divalidasi ulang (mis. karena salah klik).
      */
-    public function reopen(IdentifyRisk $identifyRisk)
+    public function reopen(Request $request, IdentifyRisk $identifyRisk)
     {
         if (!Auth::user()->hasActiveRole('super-admin')) {
             abort(403, 'Hanya Super Admin yang dapat mengembalikan risiko ke validasi.');
         }
+
+        $request->validate(['notes' => 'nullable|string|max:1000'], [], ['notes' => 'Catatan']);
+        $notes = trim((string) $request->input('notes', '')) ?: null;
 
         if (!in_array($identifyRisk->validation_status, [IdentifyRisk::STATUS_APPROVED, IdentifyRisk::STATUS_REJECTED], true)) {
             return Redirect::route('identify-risk.index')
                 ->with('error', 'Hanya risiko yang sudah disetujui atau direvisi yang dapat dikembalikan ke validasi.');
         }
 
-        $error = DB::transaction(function () use ($identifyRisk) {
+        $error = DB::transaction(function () use ($identifyRisk, $notes) {
             if ($identifyRisk->isApproved() && ($error = $this->revokeApproval($identifyRisk))) {
                 return $error;
             }
@@ -683,7 +718,9 @@ class IdentifyRiskController extends Controller
                 'validation_status' => IdentifyRisk::STATUS_PENDING,
                 'validation_processed_at' => null,
                 'validation_processed_by' => null,
-                'rejection_reason' => null,
+                // Catatan pengembalian disimpan di kolom yang sama dengan alasan revisi
+                // agar tampil di halaman detail & form edit pengguna terkait.
+                'rejection_reason' => $notes,
             ]);
 
             return null;
@@ -720,8 +757,7 @@ class IdentifyRiskController extends Controller
      * Siapa yang boleh mengedit risiko:
      * - super-admin: risiko berstatus draft/rejected
      * - owner-risk : risiko miliknya yang berstatus draft/rejected
-     * - admin      : risiko di unitnya yang belum disetujui (menunggu validasi / direvisi),
-     *                tetapi tidak boleh mengubah kode risiko
+     * - admin      : risiko di unitnya yang belum disetujui (menunggu validasi / direvisi)
      */
     private function canEditRisk(IdentifyRisk $risk): bool
     {

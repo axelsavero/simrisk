@@ -450,7 +450,7 @@ export default function Show() {
 
                             {identifyRisk.rejection_reason && (
                                 <div>
-                                    <label className="mb-1 block text-sm font-medium text-gray-700">Alasan Revisi</label>
+                                    <label className="mb-1 block text-sm font-medium text-gray-700">Catatan Revisi / Pengembalian</label>
                                     <div className="rounded-lg border border-red-200 bg-red-50 p-4">
                                         <p className="text-red-800">{identifyRisk.rejection_reason}</p>
                                     </div>
