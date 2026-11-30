@@ -73,7 +73,7 @@ Aplikasi web untuk manajemen risiko terintegrasi yang dirancang khusus untuk lin
 ### **Backend**
 
 - **Laravel 12** - PHP Framework
-- **PHP 8.2+** - Programming Language
+- **PHP 8.3.36** - Programming Language
 - **MySQL/PostgreSQL** - Database
 - **Laravel Sanctum** - API Authentication
 - **Spatie Laravel Permission** - Role & Permission Management
@@ -97,7 +97,7 @@ Aplikasi web untuk manajemen risiko terintegrasi yang dirancang khusus untuk lin
 
 ## 💻 Persyaratan Sistem
 
-- **PHP**: 8.2 atau lebih tinggi
+- **PHP**: 8.3.36
 - **Node.js**: 18 atau lebih tinggi
 - **Composer**: 2.0 atau lebih tinggi
 - **MySQL**: 8.0 atau PostgreSQL 13
